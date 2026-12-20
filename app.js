@@ -30,14 +30,14 @@ const quiz = q => q.split('\n').map(x => { const p = x.split('|'); return {q: p[
 
 /* ---------- estado ---------- */
 const KEY = 'anden1';
-const fresh = () => ({v: 1, ready: false, level: 'A1', goal: 40, xp: {}, done: {}, srs: {}, skills: {}, seen: {}, miss: [], accent: 'en-US', voice: '', rate: .95, sound: true, key: ''});
+const fresh = () => ({v: 1, ready: false, level: 'A1', goal: 40, xp: {}, done: {}, srs: {}, skills: {}, seen: {}, miss: [], accent: 'en-US', voice: '', rate: .95, sound: true, key: '', coins: 0, freeze: 1, frozen: {}, boost: 0, stamps: {}, tot: {}, best: 0, day: null});
 let S = fresh();
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('No se ha podido guardar el progreso en este dispositivo.'); } };
 const dkey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
 const today = () => S.xp[dkey()] || 0;
-function streak() { let n = 0, i = today() ? 0 : 1; while (S.xp[dkey(ago(i))]) { n++; i++; } return n; }
+function streak() { let n = 0, i = today() ? 0 : 1; for (;; i++) { const k = dkey(ago(i)); if (S.xp[k]) n++; else if (!S.frozen[k]) return n; } }
 const addXp = n => { S.xp[dkey()] = today() + n; };
 const DAY = 864e5, GAPS = [0, 1, 2, 4, 8, 16, 35, 70];
 function srsPut(id, card, ok) {
@@ -64,7 +64,7 @@ const PATHS = {
   ear: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/>', mic: '<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>',
   book: '<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>', pen: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', keys: '<path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
   cards: '<path d="M4 7h11v13H4zM8 7V4h12v13h-5"/>', gap: '<path d="M3 17h4M17 17h4M9 17h6M9 13h6"/>', flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 13l5 5 9-11"/>',
-  back: '<path d="M15 5l-7 7 7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', stop: '<path d="M6 6h12v12H6z"/>', send: '<path d="M12 20V5M5 12l7-7 7 7"/>', fire: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3 2-4 1 2 2 2 2 2 1-3 0-6 2-9z"/>', spark: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>', alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>'};
+  down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 5l-7 7 7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', stop: '<path d="M6 6h12v12H6z"/>', send: '<path d="M12 20V5M5 12l7-7 7 7"/>', gift: '<path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-5 0-5-5-2-4 1 0 2 2 2 4 0-2 1-4 2-4 3-1 3 4-2 4"/>', bolt: '<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>', coin: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>', fire: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3 2-4 1 2 2 2 2 2 1-3 0-6 2-9z"/>', spark: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>', alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>'};
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 const speakOpt = o => ({accent: S.accent, name: S.voice, rate: S.rate, ...o});
@@ -148,21 +148,21 @@ function lesson(u, n) {
 /* ---------- sesión ---------- */
 let R = null; // sesión en curso
 function openStage(html) { stage.hidden = false; stage.innerHTML = html; document.body.style.overflow = 'hidden'; fitStage(); }
-function closeStage() { R = null; Chat = null; playTok++; Voice.stop(); Voice.abort(); stage.hidden = true; stage.innerHTML = ''; document.body.style.overflow = ''; render(); }
+function closeStage() { if (G) { clearInterval(G.t); G = null; } R = null; Chat = null; P = null; dropRec(); playTok++; Voice.stop(); Voice.abort(); stage.hidden = true; stage.innerHTML = ''; document.body.style.overflow = ''; render(); }
 function fitStage() { const v = window.visualViewport; if (v) { stage.style.setProperty('--vh', v.height + 'px'); stage.style.top = v.offsetTop + 'px'; } }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitStage); visualViewport.addEventListener('scroll', fitStage); }
 const barHtml = t => `<div class="bar"><button class="icb" data-a="close" aria-label="Cerrar">${ic('x')}</button><h2 class="grow">${esc(t)}</h2></div>`;
 function run(items, opt = {}) {
   if (!items.length) return toast('Todavía no hay ejercicios aquí.');
   R = {q: [...items], i: 0, n: items.length, ok: 0, tot: 0, retry: 0, ...opt};
-  openStage(`<div class="ses"><div class="bar"><button class="icb" data-a="close" aria-label="Salir">${ic('x')}</button><div class="track"><i style="width:0"></i></div></div><div class="body"></div><div class="foot"></div></div>`);
+  openStage(`<div class="ses"><div class="bar"><button class="icb" data-a="close" aria-label="Salir">${ic('x')}</button><div class="track"><i style="width:0"></i></div><b class="combo" aria-hidden="true"></b></div><div class="body"></div><div class="foot"></div></div>`);
   show();
 }
 const setFoot = (h, c = '') => { const f = $('.foot', stage); f.className = 'foot ' + c; f.innerHTML = h; };
 const checkBtn = (dis = true) => `<button class="btn" data-a="check" ${dis ? 'disabled' : ''}>Comprobar</button>`;
 const earBtns = `<div class="ear"><button data-a="hear" aria-label="Escuchar">${ic('ear')}</button><button class="slow" data-a="slow">Lento</button></div>`;
 function show() {
-  const it = R.q[R.i], b = $('.body', stage); R.sel = null; R.locked = false; Voice.abort();
+  const it = R.q[R.i], b = $('.body', stage); R.sel = null; R.locked = false; Voice.abort(); dropRec();
   $('.track i', stage).style.width = Math.min(100, R.i / R.q.length * 100) + '%'; b.scrollTop = 0;
   const T = t => `<h2 class="task">${t}</h2>`, big = t => `<p class="q">${esc(t)}</p>`;
   if (it.k === 'tip') {
@@ -208,28 +208,38 @@ function talkUi(msg) {
     : Voice.canRecord() ? `<button class="mic" data-a="rec" aria-label="Grabar">${ic('mic')}</button><p class="center soft" id="heard" style="margin-top:16px">${esc(msg || 'Grábate y compara tu voz con el original')}</p><div id="cmp"></div>`
     : `<p class="center soft">Aquí no hay acceso al micrófono. Repite la frase en voz alta y continúa.</p>`;
 }
+// pinta en verde, mientras se habla, las palabras ya reconocidas
+const live = (target, got) => align(target, got, true).html.replace(/w-no/g, '');
 async function talk() {
-  const m = $('.mic', stage); if (m.classList.contains('live')) return Voice.endListen();
-  const it = R.q[R.i], me = R; m.classList.add('live'); $('#heard').textContent = 'Te escucho…';
+  const m = $('.mic', stage); if (m.classList.contains('live') || m.classList.contains('wait')) return Voice.endListen();
+  const it = R.q[R.i], me = R, tg = $('#target'); m.classList.add('wait'); $('#heard').textContent = 'Un momento…'; tg.textContent = it.a;
   try {
-    const got = await Voice.listen({accent: S.accent, long: it.a.length > 30, onPartial: t => { const h = $('#heard'); if (h) h.textContent = t; }});
+    const got = await Voice.listen({accent: S.accent, onReady: () => { if (!m.isConnected) return; m.classList.replace('wait', 'live'); $('#heard').textContent = 'Habla ahora'; },
+      onPartial: t => { if (!m.isConnected) return; $('#heard').textContent = t; tg.innerHTML = live(it.a, t); }, done: t => align(it.a, t, true).ratio === 1});
     if (R !== me || R.q[R.i] !== it) return;
-    const al = align(it.a, got, true); $('#target').innerHTML = al.html; m.classList.remove('live'); R.tries = (R.tries || 0) + 1;
+    const al = align(it.a, got, true); tg.innerHTML = al.html; m.classList.remove('live', 'wait'); R.tries = (R.tries || 0) + 1;
     const ok = al.ratio >= .75;
     if (!ok && R.tries < 3) { talkUi('He entendido: «' + got + '». Prueba otra vez.'); return; }
     R.tries = 0; result(ok, {title: ok ? (al.ratio > .97 ? 'Se te entiende perfectamente' : 'Se te entiende bien') : 'Esta cuesta: volverá a salir', extra: 'He entendido: «' + got + '»', noAns: true});
   } catch (e) {
-    if (R !== me || e.message === 'aborted') return;
+    if (R !== me || R.q[R.i] !== it || e.message === 'aborted') return;
     talkUi(e.message === 'no-speech' ? 'No he oído nada. Prueba otra vez, más cerca.' : e.message === 'not-allowed' ? 'El micrófono está bloqueado. Actívalo en Ajustes del iPhone.' : undefined);
   }
 }
-let rec = null;
+let rec = null, recBusy = false;
+const dropRec = () => { if (rec) { rec.stop(); rec = null; } };
 async function recordUi() {
-  const m = $('.mic', stage), it = R.q[R.i];
-  if (rec) { const url = await rec.stop(); rec = null; m.classList.remove('live'); $('#heard').textContent = 'Compara y decide';
-    $('#cmp').innerHTML = `<div class="stack" style="margin-top:14px"><div class="row"><button class="btn ghost" data-a="hear">Original</button><button class="btn ghost" data-a="mine">Tu voz</button></div><div class="row"><button class="btn ghost" data-a="self0">Repetir</button><button class="btn line" data-a="self1">Suena bien</button></div></div>`;
-    it.url = url; return; }
-  try { Voice.stop(); rec = await Voice.record(); m.classList.add('live'); $('#heard').textContent = 'Grabando. Toca para parar'; } catch { $('#heard').textContent = 'El micrófono está bloqueado. Actívalo en Ajustes del iPhone.'; }
+  const m = $('.mic', stage), it = R && R.q[R.i]; if (!m || recBusy) return; recBusy = true;
+  try {
+    if (rec) {
+      const r = rec; rec = null; m.classList.remove('live'); $('#heard').textContent = 'Así has sonado'; it.url = await r.stop(); if (!m.isConnected) return;
+      $('#cmp').innerHTML = `<div class="stack" style="margin-top:14px"><div class="row"><button class="btn ghost" data-a="hear">Original</button><button class="btn ghost" data-a="mine">Tu voz</button></div><div class="row"><button class="btn ghost" data-a="self0">Repetir</button><button class="btn line" data-a="self1">Suena bien</button></div></div>`;
+      A.mine(); return;
+    }
+    Voice.stop(); $('#cmp').innerHTML = ''; m.classList.add('wait'); $('#heard').textContent = 'Un momento…';
+    const r = await Voice.record(() => { if (rec === r) recordUi(); }); if (!m.isConnected) { r.stop(); return; }
+    rec = r; m.classList.replace('wait', 'live'); $('#heard').textContent = 'Habla ahora. Para sola cuando callas';
+  } catch { m.classList.remove('wait'); const h = $('#heard'); if (h) h.textContent = 'El micrófono está bloqueado. Actívalo en Ajustes del iPhone.'; } finally { recBusy = false; }
 }
 function check() {
   const it = R.q[R.i]; if (R.locked) return;
@@ -251,6 +261,12 @@ function check() {
 const PRAISE = ['Correcto', 'Muy bien', 'Exacto', 'Así se dice', 'Perfecto'];
 function result(ok, {title, ans, ansHtml, extra, noAns, given} = {}) {
   const it = R.q[R.i]; R.locked = true; R.last = {it, given}; if (S.sound) Voice.chime(ok);
+  if (!R.test) {
+    R.combo = ok ? (R.combo || 0) + 1 : 0; R.maxc = Math.max(R.maxc || 0, R.combo);
+    if (ok) { peak('combo', R.combo); bump('ok'); if (it.sk === 'Hablar') bump('speak'); if (it.sk === 'Escuchar' || it.sk === 'Dictado') bump('ear'); if (it.k === 'type' || it.k === 'dict') bump('write'); }
+    if (ok && R.combo >= 5 && R.combo % 5 === 0) { title = R.combo + ' seguidos: +5 XP'; R.bonus = (R.bonus || 0) + 5; }
+  }
+  const cb = $('.combo', stage); if (cb && !R.test) cb.textContent = R.combo > 1 ? R.combo + '×' : '';
   if (!it.again) { R.tot++; if (ok) R.ok++; const k = S.skills[it.sk] = S.skills[it.sk] || [0, 0]; k[1]++; if (ok) k[0]++; }
   if (it.w && !R.test) { if (!it.again || !ok) srsPut(wid(it.w), {en: it.w.en, es: it.w.es, lv: R.lv || 'A1'}, ok); }
   if (it.k === 'gap' && !R.test) { const id = 's:' + it.s.raw; if (!ok || S.srs[id]) srsPut(id, {raw: it.s.raw, es: it.s.es}, ok); }
@@ -259,7 +275,7 @@ function result(ok, {title, ans, ansHtml, extra, noAns, given} = {}) {
   save();
   if (R.test) return R.test(ok);
   const h = ansHtml ?? (ok && it.k !== 'gap' ? '' : esc(ans || ''));
-  setFoot(`<h3>${esc(title || (ok ? PRAISE[rnd(PRAISE.length)] : 'La respuesta era'))}</h3>${h && !noAns ? `<p class="ans">${h}</p>` : ''}${extra ? `<p>${esc(extra)}</p>` : ''}${!ok && S.key && !noAns ? '<button class="link" data-a="why">Explícamelo</button>' : ''}<button class="btn" data-a="next">Continuar</button>`, ok ? 'ok' : 'no');
+  setFoot(`<h3 class="fb"><i>${ic(ok ? 'check' : 'x')}</i>${esc(title || (ok ? PRAISE[rnd(PRAISE.length)] : 'La respuesta era'))}</h3>${h && !noAns ? `<p class="ans">${h}</p>` : ''}${extra ? `<p>${esc(extra)}</p>` : ''}${!ok && S.key && !noAns ? '<button class="link" data-a="why">Explícamelo</button>' : ''}<button class="btn" data-a="next">Continuar</button>`, ok ? 'ok' : 'no');
 }
 async function explain(btn) {
   const me = R, {it, given} = R.last; btn.textContent = 'Pensando…'; btn.disabled = true;
@@ -271,10 +287,11 @@ async function explain(btn) {
 function next() {
   Voice.stop(); R.tries = 0; R.i++;
   if (R.i < R.q.length) return show();
-  const pct = R.tot ? Math.round(R.ok / R.tot * 100) : 100, xp = 10 + R.ok, pass = !R.exam || pct >= 80;
-  addXp(xp); const first = streak(); if (R.done) R.done(pct, pass); save(); $('.track i', stage).style.width = '100%';
+  const pct = R.tot ? Math.round(R.ok / R.tot * 100) : 100, pass = !R.exam || pct >= 80;
+  if (R.done) R.done(pct, pass); if (pass) bump('les'); const won = award(10 + R.ok + (R.bonus || 0)), xp = won.xp, first = streak(); $('.track i', stage).style.width = '100%';
   const b = $('.body', stage); b.classList.add('end');
-  b.innerHTML = `<h1>${pass ? (R.exam ? 'Estación completada' : 'Parada completada') : 'Casi llegas'}</h1><p class="soft">${pass ? esc(R.msg || 'Buen trabajo. Lo aprendido volverá a salir en tus repasos.') : 'Para completar la estación necesitas un 80 %. Repasa la gramática y vuelve a intentarlo.'}</p><div class="nums"><div><b>${pct} %</b>aciertos</div><div><b>+${xp}</b>puntos</div><div><b>${first}</b>${first === 1 ? 'día' : 'días'}</div></div>`;
+  b.innerHTML = `<h1>${pass ? (R.exam ? 'Estación completada' : 'Parada completada') : 'Casi llegas'}</h1><p class="soft">${pass ? esc(R.msg || 'Buen trabajo. Lo aprendido volverá a salir en tus repasos.') : 'Para completar la estación necesitas un 80 %. Repasa la gramática y vuelve a intentarlo.'}</p><div class="nums"><div><b>${pct} %</b>aciertos</div><div><b>+${xp}</b>XP</div><div><b>${first}</b>${first === 1 ? 'día' : 'días'}</div></div>${won.html}`;
+  if (won.party || (R.exam && pass)) confetti();
   const nx = R.next && pass ? R.next() : null; R.nx = nx;
   setFoot((nx ? `<button class="btn line" data-a="nx">${esc(nx[0])}</button>` : '') + `<button class="btn ${nx ? 'ghost' : ''}" data-a="close">Terminar</button>`);
 }
@@ -286,34 +303,63 @@ function startStop(u, n) {
 
 /* ---------- pantallas ---------- */
 let tab = 'ruta', plv = S.level;
-const TABS = [['ruta', 'Ruta', 'map'], ['practicar', 'Practicar', 'grid'], ['hablar', 'Hablar', 'chat'], ['repasar', 'Repasar', 'loop'], ['perfil', 'Perfil', 'user']];
+const TABS = [['ruta', 'Aprender', 'map'], ['practicar', 'Practicar', 'grid'], ['hablar', 'Hablar', 'chat'], ['premios', 'Premios', 'gift'], ['perfil', 'Perfil', 'user']];
 const standalone = () => navigator.standalone || matchMedia('(display-mode:standalone)').matches;
 function render() {
   if (!S.ready) { $('#tabs').hidden = true; return welcome(); }
-  tint(S.level); const n = due().length;
-  $('#tabs').hidden = false; $('#tabs').innerHTML = TABS.map(([k, t, i]) => `<button data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic(i)}${t}${k === 'repasar' && n ? `<i aria-label="${n} pendientes">${n > 99 ? '99+' : n}</i>` : ''}</button>`).join('');
-  app.innerHTML = {ruta, practicar, hablar, repasar, perfil}[tab]();
+  tint(S.level); const bad = {practicar: due().length, premios: ready()}, on = tab === 'repasar' ? 'practicar' : tab;
+  $('#tabs').hidden = false; $('#tabs').innerHTML = TABS.map(([k, t, i]) => `<button data-tab="${k}" ${k === on ? 'aria-current="page"' : ''}><span>${ic(i)}</span>${t}${bad[k] ? `<i aria-label="${bad[k]} pendientes">${bad[k] > 99 ? '99+' : bad[k]}</i>` : ''}</button>`).join('');
+  app.innerHTML = {ruta, practicar, hablar, repasar, premios, perfil}[tab]();
+  if (tab === 'ruta') { const c = $('.now', app); if (c && c.offsetParent) scrollTo(0, Math.max(0, c.getBoundingClientRect().top + scrollY - innerHeight * .45)); }
 }
-const head = (t, p) => `<header class="field"><h1>${t}</h1>${p ? `<p style="margin-top:8px">${p}</p>` : ''}</header>`;
+const head = (t, p) => `<header class="field"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</header>`;
+
+/* hoja inferior */
+let sheetFrom = null;
+function sheet(html) {
+  closeSheet(); sheetFrom = document.activeElement; const s = document.createElement('div'); s.id = 'sheet';
+  s.innerHTML = `<button class="shade" data-a="unsheet" aria-label="Cerrar"></button><div role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  document.body.append(s); s.lastChild.focus({preventScroll: true});
+}
+function closeSheet() { const s = $('#sheet'); if (!s) return; s.remove(); if (sheetFrom && sheetFrom.isConnected) sheetFrom.focus({preventScroll: true}); sheetFrom = null; }
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+const NODE_TXT = ['12 palabras nuevas con sonido', 'La regla, con ejemplos y práctica', 'Comprensión y dictado', 'Di las frases en voz alta', 'Con un 80 % completas la estación'];
+function nodeSheet(id, n) {
+  const u = ALL.find(x => x.id === id), sc = (S.done[id] || {})[n];
+  sheet(`<h2>${STOPS[n][0]}</h2><p>${esc(u.t)}. ${NODE_TXT[n]}.</p>${sc ? `<p class="soft">Tu mejor resultado: ${sc} %</p>` : ''}<button class="btn line" data-stop="${id}|${n}">${sc ? 'Repetir' : 'Empezar'}</button>`);
+}
+function levelSheet() {
+  sheet(`<h2>Elige tu nivel</h2><ul class="list lv">${LEVELS.map(x => { const d = UNITS[x].filter(unitDone).length; return `<li><button data-level="${x}" aria-pressed="${x === S.level}" style="--line:${INFO[x][1]};--on:${INFO[x][2]}"><span class="sq">${x}</span><span class="grow"><b>${INFO[x][0]}</b><small>${d} de ${UNITS[x].length} estaciones</small></span>${x === S.level ? ic('check') : ''}</button></li>`; }).join('')}</ul>`);
+}
+// recorrido de cada estación: cinco paradas en curva, unidas por la línea
+const CURVE = [0, -62, -84, -44, 18], STEP = 120;
+function track(flip, upto) {
+  const pt = CURVE.map((x, i) => [150 + x * flip, 52 + i * STEP]);
+  const seg = n => pt.slice(1, n + 1).reduce((s, [x, y], i) => s + `C${pt[i][0]} ${pt[i][1] + 60} ${x} ${y - 60} ${x} ${y}`, 'M' + pt[0].join(' '));
+  return `<svg class="rail" width="300" height="${STEP * 5}" viewBox="0 0 300 ${STEP * 5}" aria-hidden="true"><path d="${seg(4)}"/>${upto > 0 ? `<path class="on" d="${seg(Math.min(4, upto))}"/>` : ''}</svg>`;
+}
 function ruta() {
-  const l = S.level, u = nextUnit(l), g = Math.min(100, today() / S.goal * 100), st = streak();
-  const go = u ? `<button class="go" data-a="go">${ic('play')}<span><b>${esc(u.t)}</b><small>Continuar con ${STOPS[nextStop(u)][0].toLowerCase()}</small></span></button>` : `<p style="margin-top:16px">Has completado todas las estaciones de ${l}.</p>`;
-  return `<header class="field"><div class="meta"><span class="word">Andén</span><span>${ic('fire')}${st} ${st === 1 ? 'día' : 'días'}</span></div><h1>Línea ${l}</h1><p>${INFO[l][0]}</p>${go}<div class="goal"><i style="width:${g}%"></i></div><p class="goalt">${g >= 100 ? 'Objetivo de hoy cumplido' : `${today()} de ${S.goal} puntos hoy`}</p></header>
-  <div class="levels">${LEVELS.map(x => `<button data-level="${x}" aria-pressed="${x === l}" style="--c:${INFO[x][1]}"><i></i>${x}</button>`).join('')}</div>
-  <ol class="route">${UNITS[l].map(x => { const d = S.done[x.id] || {}, dn = unitDone(x); return `<li class="${dn ? 'done' : ''} ${x === u ? 'now' : ''}"><button data-unit="${x.id}"><span class="stop">${dn ? ic('check') : ''}</span><span><b>${esc(x.t)}</b><small>${esc(x.g)}</small><span class="ticks" aria-label="${Object.keys(d).length} de 5 paradas">${STOPS.map((_, i) => `<i class="${d[i] ? 'on' : ''}"></i>`).join('')}</span></span></button></li>`; }).join('')}</ol>`;
+  const l = S.level, u = nextUnit(l), g = Math.min(100, today() / S.goal * 100), st = streak(), cur = UNITS[l].indexOf(u), up = LEVELS[LEVELS.indexOf(l) + 1];
+  return `<header class="topbar"><div><button data-a="levels" aria-label="Nivel ${l}. Cambiar de nivel"><b class="badge">${l}</b>${ic('down')}</button><button data-tab="premios" aria-label="Racha: ${st} días">${ic('fire')}${st}</button><button data-tab="premios" aria-label="${S.coins} fichas">${ic('coin')}${S.coins}</button><button data-tab="perfil" aria-label="${today()} de ${S.goal} XP hoy">${ic('bolt')}${today()}/${S.goal}</button></div><div class="goal"><i style="width:${g}%"></i></div></header>
+  ${UNITS[l].map((x, k) => { const d = S.done[x.id] || {}, dn = unitDone(x), at = dn ? 5 : x === u ? nextStop(x) : -1, f = k % 2 ? -1 : 1;
+    return `<section class="unit ${at < 0 ? 'later' : ''}"><div class="ban"><div><small>Estación ${k + 1}</small><h2>${esc(x.t)}</h2></div><button data-unit="${x.id}" aria-label="Guía de ${esc(x.t)}">${ic('book')}</button></div><div class="nodes ${f < 0 ? 'flip' : ''}">${track(f, at)}${STOPS.map(([t, i], n) => { const now = n === at, ok = d[n]; return `<button class="node ${ok ? 'done' : ''} ${now ? 'now' : ''}" data-node="${x.id}|${n}" style="left:calc(50% + ${CURVE[n] * f}px);top:${n * STEP + 14}px" aria-label="${t}, ${esc(x.t)}${ok ? ', completada' : ''}">${now ? `<em>${Object.keys(d).length ? 'Seguir' : 'Empezar'}</em>` : ''}${ic(ok && n < 4 ? 'check' : i)}<span>${t}</span></button>`; }).join('')}</div></section>`; }).join('')}
+  ${cur < 0 ? `<div class="pad stack center" style="padding-top:20px"><h2>Línea ${l} completada</h2>${up ? `<button class="btn line" data-level="${up}">Pasar a ${up}</button>` : ''}</div>` : ''}`;
 }
 function unitPage(u) {
-  tint(u.lv); const d = S.done[u.id] || {};
-  openStage(`<div class="ses">${barHtml(u.lv)}<div class="body" style="padding-inline:0"><div class="pad"><h1>${esc(u.t)}</h1><p class="soft">${esc(u.g)}</p></div><ul class="list" style="margin:0">${STOPS.map(([t, i], n) => `<li><button data-stop="${u.id}|${n}"><span class="sq ${d[n] ? '' : 'off'}">${ic(d[n] ? 'check' : i)}</span><span><b>${t}</b><small>${d[n] ? 'Mejor resultado: ' + d[n] + ' %' : ['12 palabras nuevas', 'La regla y cómo usarla', 'Comprensión y dictado', 'Pronuncia y te corrige', 'Con un 80 % completas la estación'][n]}</small></span></button></li>`).join('')}</ul><div class="pad stack"><h2>La regla</h2><div class="tip">${u.tip}</div><h2>Errores típicos</h2>${u.x.map(x => `<div><p class="w-no" style="text-decoration:line-through">${esc(x.wrong)}</p><p><b>${esc(x.right)}</b></p><p class="soft small">${esc(x.why)}</p></div>`).join('')}<h2>Palabras</h2><div>${u.v.map(w => `<button class="ln" data-say="${esc(w.en)}"><span>${esc(w.en)}</span><em>${esc(w.es)}</em></button>`).join('')}</div></div></div></div>`);
+  tint(u.lv); const n = nextStop(u);
+  openStage(`<div class="ses">${barHtml('Guía')}<div class="body" style="padding-inline:0"><div class="pad"><h1>${esc(u.t)}</h1><p class="soft">${esc(u.g)}</p></div><div class="pad stack"><h2>La regla</h2><div class="tip">${u.tip}</div><h2>Errores típicos</h2>${u.x.map(x => `<div><p class="w-no" style="text-decoration:line-through">${esc(x.wrong)}</p><p><b>${esc(x.right)}</b></p><p class="soft small">${esc(x.why)}</p></div>`).join('')}<h2>Palabras</h2><div>${u.v.map(w => `<button class="ln" data-say="${esc(w.en)}"><span>${esc(w.en)}</span><em>${esc(w.es)}</em></button>`).join('')}</div></div></div><div class="foot"><button class="btn line" data-stop="${u.id}|${n}">${unitDone(u) ? 'Repetir el examen' : 'Empezar: ' + STOPS[n][0]}</button></div></div>`);
 }
 const li = (act, icon, t, s, on = 1) => `<li><button data-a="${act}"><span class="sq ${on ? '' : 'off'}">${ic(icon)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span></button></li>`;
 const chips = () => `<div class="chips" role="group" aria-label="Nivel">${LEVELS.map(l => `<button data-plv="${l}" aria-pressed="${l === plv}" style="--c:${INFO[l][1]};--o:${INFO[l][2]}">${l}</button>`).join('')}</div>`;
+const tile = (act, icon, t, s, c, on = 1) => `<button class="tile" data-a="${act}" style="--t:${c}"><span class="sq ${on ? '' : 'off'}">${ic(icon)}</span><b>${t}</b><small>${s}</small></button>`;
 function practicar() {
-  tint(plv);
-  return head('Practicar', 'Elige el nivel y lo que quieras entrenar.') + chips() + `<ul class="list">${[
-    li('p-dial', 'ear', 'Escuchar', 'Diálogos a dos voces, con y sin texto'), li('p-read', 'book', 'Leer', 'Textos con traducción frase a frase'), li('p-dict', 'keys', 'Dictado', 'Escribe exactamente lo que oyes'),
-    li('p-speak', 'mic', 'Repetir en voz alta', 'Di frases del nivel y mira qué se entiende'), li('p-snd', 'alert', 'Pronunciación', 'Los 12 sonidos que más cuestan en español'), li('p-write', 'pen', 'Escribir', 'Redacciones con modelo y corrección'),
-    li('p-gram', 'gap', 'Gramática', 'Huecos y frases de todo el nivel'), li('p-voc', 'cards', 'Vocabulario', 'Palabras del nivel mezcladas'), li('p-err', 'x', 'Errores típicos', 'Las trampas del español al inglés'), li('p-ai', 'spark', 'Lección a medida', S.key ? 'Dime un tema y la preparo' : 'Necesita el profesor IA (Perfil)', S.key)].join('')}</ul>`;
+  tint(plv); const n = due().length, [red, yel, gre, blu, pur, pin] = LEVELS.map(l => INFO[l][1]), s = saying();
+  return head('Practicar') + `<div class="pad stack" style="margin-bottom:26px"><button class="hero" ${n ? 'data-a="review"' : 'data-tab="repasar"'}><span class="sq">${ic('loop')}</span><span class="grow"><b>Repaso de hoy</b><small>${n ? n + (n === 1 ? ' tarjeta te espera' : ' tarjetas te esperan') : 'Nada pendiente'}</small></span></button>
+  <button class="link" data-tab="repasar" style="justify-self:start">Ver repasos y mis fallos</button></div>` + chips() + `<div class="tiles">${[
+    tile('rush', 'bolt', 'Contrarreloj', S.best ? 'Récord: ' + S.best : '60 segundos', red), tile('p-dial', 'ear', 'Escuchar', 'Diálogos', blu), tile('p-speak', 'mic', 'Pronunciar', 'Repite frases', gre), tile('p-dict', 'keys', 'Dictado', 'Escribe lo que oyes', pur),
+    tile('p-read', 'book', 'Leer', 'Textos cortos', yel), tile('p-write', 'pen', 'Escribir', 'Redacciones', pin), tile('p-voc', 'cards', 'Vocabulario', 'Palabras mezcladas', gre), tile('p-gram', 'gap', 'Gramática', 'Huecos y frases', blu),
+    tile('p-snd', 'alert', 'Sonidos', 'Los 12 difíciles', red), tile('p-err', 'x', 'Errores típicos', 'Trampas del español', pur), tile('p-ai', 'spark', 'A medida', S.key ? 'Elige tú el tema' : 'Con profesor IA', yel, S.key)].join('')}</div>
+  <button class="saying" data-say="${esc(s.en)}">${ic('ear')}<span><small>Expresión del día</small><b>${esc(s.en)}</b><small>${esc(s.es)}</small></span></button>`;
 }
 function hablar() {
   tint(plv); const ds = DIALOGUES.filter(d => d.l === plv), sc = SCENES.filter(s => s.l === plv);
@@ -326,15 +372,15 @@ function repasar() {
 function perfil() {
   const days = [...Array(7).keys()].map(i => ago(6 - i)), mx = Math.max(S.goal, ...days.map(d => S.xp[dkey(d)] || 0)), tot = Object.values(S.xp).reduce((a, b) => a + b, 0);
   const sk = ['Vocabulario', 'Gramática', 'Escuchar', 'Dictado', 'Hablar', 'Leer', 'Escribir'], vs = Voice.list(S.accent);
-  return head('Perfil', `${tot} puntos, ${ALL.filter(unitDone).length} de ${ALL.length} estaciones`) + `<h2 class="sec" style="margin-bottom:12px">Esta semana</h2><div class="week">${days.map(d => { const x = S.xp[dkey(d)] || 0; return `<div>${x || ''}<i style="height:${x / mx * 70}%"></i>${'DLMXJVS'[d.getDay()]}</div>`; }).join('')}</div>
+  return head('Perfil', `Nivel ${lvlOf(tot)}, ${rankOf(lvlOf(tot))}. ${tot} XP, ${ALL.filter(unitDone).length} de ${ALL.length} estaciones`) + `<h2 class="sec" style="margin-bottom:12px">Esta semana</h2><div class="week">${days.map(d => { const x = S.xp[dkey(d)] || 0; return `<div>${x || ''}<i style="height:${x / mx * 70}%"></i>${'DLMXJVS'[d.getDay()]}</div>`; }).join('')}</div>
   <h2 class="sec" style="margin-bottom:12px">Aciertos por destreza</h2>${sk.map(k => { const v = S.skills[k], p = v ? Math.round(v[0] / v[1] * 100) : 0; return `<div class="skill"><div><span>${k}</span><span class="soft">${v ? p + ' %' : 'sin datos'}</span></div><p><i style="width:${p}%"></i></p></div>`; }).join('')}
   <h2 class="sec" style="margin:22px 0 8px">Ajustes</h2><div class="set">
   <label>Acento<select data-set="accent"><option value="en-US" ${S.accent === 'en-US' ? 'selected' : ''}>Estadounidense</option><option value="en-GB" ${S.accent === 'en-GB' ? 'selected' : ''}>Británico</option></select></label>
-  <label>Voz<select data-set="voice"><option value="">Automática</option>${vs.map(v => `<option ${v.name === S.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+  <label>Voz<select data-set="voice"><option value="">Natural (recomendada)</option>${vs.map(v => `<option ${v.name === S.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
   <label>Velocidad<select data-set="rate">${[[.75, 'Pausada'], [.95, 'Normal'], [1.1, 'Nativa']].map(([v, t]) => `<option value="${v}" ${v == S.rate ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-  <label>Objetivo diario<select data-set="goal">${[20, 40, 80, 120].map(v => `<option value="${v}" ${v == S.goal ? 'selected' : ''}>${v} puntos</option>`).join('')}</select></label>
+  <label>Objetivo diario<select data-set="goal">${[20, 40, 80, 120].map(v => `<option value="${v}" ${v == S.goal ? 'selected' : ''}>${v} XP</option>`).join('')}</select></label>
   <label>Sonidos<input type="checkbox" data-set="sound" ${S.sound ? 'checked' : ''}></label></div>
-  <p class="note">Para una voz más natural: en el iPhone, Ajustes, Accesibilidad, Contenido leído, Voces, Inglés. Descarga una voz «mejorada» o «premium» y elígela aquí.</p>
+  <p class="note">La voz natural está grabada para todo el curso. La primera vez que suena cada frase necesita conexión; después queda guardada. El profesor IA y las lecciones a medida usan la voz del iPhone.</p>
   <h2 class="sec">Profesor IA</h2><div class="note"><p>${S.key ? 'Activado. La clave está guardada solo en este dispositivo.' : 'Conversación libre, corrección de redacciones y lecciones a medida. Usa una clave de la API de Anthropic, que se paga aparte según el uso. Se guarda solo en este dispositivo y lo que escribas o digas al profesor se envía a Anthropic.'}</p>${S.key ? '<button class="btn ghost" data-a="delkey">Quitar la clave</button>' : `<input class="in" id="key" type="password" placeholder="Pega aquí la clave" autocomplete="off" aria-label="Clave de Anthropic"><button class="btn" data-a="setkey">Activar profesor</button>`}</div>
   <h2 class="sec">Progreso</h2><div class="pad stack"><button class="btn ghost" data-a="test">Repetir la prueba de nivel</button><button class="btn ghost" data-a="export">Copiar mi progreso</button><button class="btn ghost" data-a="import">Recuperar progreso copiado</button><button class="btn ghost" data-a="reset">Borrar todo el progreso</button></div>`;
 }
@@ -348,7 +394,7 @@ function welcome() {
 function placement() {
   const qs = l => take(UNITS[l].flatMap(u => u.s), 4).map(E.gap); let li_ = 0, good = 0, n = 0;
   const end = l => { S.level = plv = l; S.ready = true; tab = 'ruta'; save(); tint(l); const b = $('.body', stage); b.classList.add('end'); $('.track i', stage).style.width = '100%';
-    b.innerHTML = `<p class="soft">Tu línea es la</p><h1 style="font-size:96px;color:var(--line)">${l}</h1><h2>${INFO[l][0]}</h2><p class="soft">Puedes cambiar de nivel cuando quieras desde la pantalla Ruta.</p>`; setFoot('<button class="btn line" data-a="close">Ver mi ruta</button>'); };
+    b.innerHTML = `<p class="soft">Tu línea es la</p><h1 style="font-size:96px;color:var(--line)">${l}</h1><h2>${INFO[l][0]}</h2><p class="soft">Puedes cambiar de nivel cuando quieras desde arriba, en Aprender.</p>`; setFoot('<button class="btn line" data-a="close">Ver mi ruta</button>'); };
   run(qs('A1'), {test: ok => {
     n++; if (ok) good++;
     setTimeout(() => {
@@ -391,7 +437,7 @@ function rolePlay(i) {
 }
 async function roleStep() {
   const l = P.ls[P.at], me = P, log = $('#log');
-  if (!l) { addXp(15); S.seen['r' + P.src.t] = 1; save(); setFoot('<h3>Conversación terminada: +15 puntos</h3><button class="btn" data-a="swap">Cambiar de papel</button><button class="btn ghost" data-a="close">Terminar</button>', 'ok'); return; }
+  if (!l) { S.seen['r' + P.src.t] = 1; const won = award(15); setFoot('<h3>Conversación terminada: +' + won.xp + ' XP</h3>' + won.html + '<button class="btn" data-a="swap">Cambiar de papel</button><button class="btn ghost" data-a="close">Terminar</button>', 'ok'); return; }
   const bub = (c, h) => { log.insertAdjacentHTML('beforeend', `<div class="msg ${c}">${h}</div>`); const b = $('.body', stage); b.scrollTop = b.scrollHeight; };
   if (l.who !== P.me) {
     setFoot('<p class="center soft">Escucha…</p>'); bub('a', `<span>${esc(l.en)}</span><small class="soft">${esc(l.es)}</small>`);
@@ -400,12 +446,12 @@ async function roleStep() {
   setFoot(`<p class="soft">Te toca. Di en inglés:</p><p class="ans" id="target">${esc(l.en)}</p><p class="soft">${esc(l.es)}</p><div class="row"><button class="btn ghost" data-a="rhear">${ic('ear')}Oír</button>${Voice.canListen() ? `<button class="mic sm" data-a="rtalk" aria-label="Hablar">${ic('mic')}</button>` : ''}<button class="btn ghost" data-a="rnext">${Voice.canListen() ? 'Saltar' : 'Ya lo he dicho'}</button></div><p class="small soft" id="heard"></p>`);
 }
 async function roleTalk() {
-  const m = $('.mic', stage), l = P.ls[P.at], me = P; if (m.classList.contains('live')) return Voice.endListen(); m.classList.add('live');
+  const m = $('.mic', stage), l = P.ls[P.at], me = P; if (m.matches('.live,.wait')) return Voice.endListen(); m.classList.add('wait'); $('#heard').textContent = 'Un momento…';
   try {
-    const got = await Voice.listen({accent: S.accent, long: true, onPartial: t => { const h = $('#heard'); if (h) h.textContent = t; }}); if (P !== me) return;
-    const al = align(l.en, got, true), k = S.skills.Hablar = S.skills.Hablar || [0, 0]; k[1]++; m.classList.remove('live'); $('#target').innerHTML = al.html;
-    if (al.ratio >= .65) { k[0]++; save(); if (S.sound) Voice.chime(true); setTimeout(() => P === me && roleNext(al.html), 700); } else $('#heard').textContent = 'He entendido: «' + got + '». Prueba otra vez o salta.';
-  } catch (e) { if (P !== me || e.message === 'aborted') return; if (e.message === 'unsupported') return roleStep(); m.classList.remove('live'); $('#heard').textContent = e.message === 'not-allowed' ? 'El micrófono está bloqueado. Actívalo en Ajustes del iPhone.' : 'No he oído nada. Prueba otra vez.'; }
+    const got = await Voice.listen({accent: S.accent, onReady: () => { if (m.isConnected) { m.classList.replace('wait', 'live'); $('#heard').textContent = 'Habla ahora'; } }, onPartial: t => { if (m.isConnected) { $('#heard').textContent = t; $('#target').innerHTML = live(l.en, t); } }, done: t => align(l.en, t, true).ratio === 1}); if (P !== me || !m.isConnected) return;
+    const al = align(l.en, got, true), k = S.skills.Hablar = S.skills.Hablar || [0, 0]; k[1]++; m.classList.remove('live', 'wait'); $('#target').innerHTML = al.html;
+    if (al.ratio >= .65) { k[0]++; bump('speak'); save(); if (S.sound) Voice.chime(true); setTimeout(() => P === me && m.isConnected && roleNext(), 350); } else $('#heard').textContent = 'He entendido: «' + got + '». Prueba otra vez o salta.';
+  } catch (e) { if (P !== me || e.message === 'aborted') return; if (!m.isConnected) return; if (e.message === 'unsupported') return roleStep(); m.classList.remove('live', 'wait'); $('#heard').textContent = e.message === 'not-allowed' ? 'El micrófono está bloqueado. Actívalo en Ajustes del iPhone.' : 'No he oído nada. Prueba otra vez.'; }
 }
 function roleNext() { Voice.stop(); Voice.abort(); $('#log').insertAdjacentHTML('beforeend', `<div class="msg b">${esc(P.ls[P.at].en)}</div>`); P.at++; roleStep(); }
 
@@ -429,14 +475,14 @@ Fields: reply = your in-character answer in English. es = natural Spanish transl
   if (msgs[1].role === 'user') msgs.shift();
   try {
     const r = await ai(sys, msgs, obj({reply: str, es: str, fix: str, why: str})); if (Chat !== c) return;
-    u.fix = r.fix && norm(r.fix) !== norm(text) ? r.fix : ''; u.why = r.why; c.h.push({who: 'a', t: r.reply, es: r.es}); c.turns++; addXp(3);
+    u.fix = r.fix && norm(r.fix) !== norm(text) ? r.fix : ''; u.why = r.why; c.h.push({who: 'a', t: r.reply, es: r.es}); c.turns++; award(3); bump('speak');
     const k = S.skills.Hablar = S.skills.Hablar || [0, 0]; k[1]++; if (!u.fix) k[0]++; save(); c.busy = false; drawChat(); say(r.reply);
   } catch (e) { if (Chat !== c) return; c.busy = false; c.h.pop(); drawChat(); $('#say').value = text; toast(e.message); }
 }
 async function chatTalk() {
-  const m = $('[data-a=ctalk]', stage), c = Chat; if (m.classList.contains('live')) return Voice.endListen(); m.classList.add('live');
-  try { const t = await Voice.listen({accent: S.accent, long: true, onPartial: t => { const i = $('#say'); if (i) i.value = t; }}); if (Chat === c) { m.classList.remove('live'); sendChat(t); } }
-  catch (e) { if (Chat !== c) return; m.classList.remove('live'); if (e.message === 'unsupported') { m.remove(); toast('Aquí no hay reconocimiento de voz. Usa el micrófono del teclado.'); } else if (e.message !== 'aborted') toast(e.message === 'not-allowed' ? 'El micrófono está bloqueado. Actívalo en Ajustes.' : 'No he oído nada. Prueba otra vez.'); }
+  const m = $('[data-a=ctalk]', stage), c = Chat; if (m.matches('.live,.wait')) return Voice.endListen(); m.classList.add('wait');
+  try { const t = await Voice.listen({accent: S.accent, pause: 1600, onReady: () => m.classList.replace('wait', 'live'), onPartial: t => { const i = $('#say'); if (i) i.value = t; }}); if (Chat === c) { m.classList.remove('live', 'wait'); sendChat(t); } }
+  catch (e) { if (Chat !== c) return; m.classList.remove('live', 'wait'); if (e.message === 'unsupported') { m.remove(); toast('Aquí no hay reconocimiento de voz. Usa el micrófono del teclado.'); } else if (e.message !== 'aborted') toast(e.message === 'not-allowed' ? 'El micrófono está bloqueado. Actívalo en Ajustes.' : 'No he oído nada. Prueba otra vez.'); }
 }
 
 /* ---------- escribir ---------- */
@@ -446,7 +492,7 @@ function writer(i) {
   setFoot(`${S.key ? '<button class="btn line" data-a="correct">Corregir mi texto</button>' : ''}<button class="btn ghost" data-a="model">Comparar con un modelo</button>`); count();
 }
 const count = () => { const n = $('#txt').value.trim().split(/\s+/).filter(Boolean).length; $('#wc').textContent = n + (n === 1 ? ' palabra' : ' palabras'); };
-const wroteXp = () => { if (P.paid) return; P.paid = 1; addXp(15); S.seen['w' + P.w.t] = 1; save(); };
+const wroteXp = () => { if (P.paid) return; P.paid = 1; S.seen['w' + P.w.t] = 1; toast('+' + award(15).xp + ' XP'); };
 async function correct(b) {
   const t = $('#txt').value.trim(), me = P; if (t.split(/\s+/).length < 8) return toast('Escribe al menos un par de frases.'); b.disabled = true; b.textContent = 'Corrigiendo…';
   try {
@@ -479,11 +525,12 @@ function dialog(html) { openStage(`<div class="ses">${barHtml('')}<div class="bo
 /* ---------- acciones ---------- */
 const pool = l => UNITS[l], ps = l => pool(l).flatMap(u => u.s.map(s => [s, u]));
 const A = {
+  levels: () => levelSheet(), unsheet: () => closeSheet(), rush: () => rush(),
   close: closeStage, next, check, skip: () => { R.tries = 0; next(); }, hear: () => { const it = R.q[R.i]; say(it.ear || it.say || it.a); }, slow: () => { const it = R.q[R.i]; say(it.ear || it.a, {rate: .55}); },
   talk, rec: recordUi, mine: () => { Voice.stop(); new Audio(R.q[R.i].url).play().catch(() => toast('No se puede reproducir la grabación.')); }, self0: () => { talkUi(); }, self1: () => result(true, {title: 'Anotado', noAns: true}),
   why: b => explain(b), nx: () => { const f = R.nx[1]; R = null; f(); },
   go: () => { const u = nextUnit(S.level); startStop(u, nextStop(u)); },
-  zero: () => { S.ready = true; S.level = plv = 'A1'; save(); render(); scrollTo(0, 0); }, test: placement,
+  zero: () => { S.ready = true; S.level = plv = 'A1'; save(); scrollTo(0, 0); render(); }, test: placement,
   review: () => run(due().slice(0, 20).map(([, c]) => { if (c.raw) return E.gap(sentence(c.raw, c.es)); const w = {en: c.en, es: c.es}; return c.b >= 2 ? E.type(w) : [E.en, E.es, E.hear][rnd(3)](w, c.lv || 'A1'); }), {msg: 'Memoria al día.'}),
   misses: () => run(S.miss.slice(0, 15).map(m => ({...m.it})), {clean: true}),
   'p-dial': () => picker('Escuchar', DIALOGUES.map((d, i) => [i, d.t, 'Nivel ' + d.l, S.seen[d.t], d.l]).filter(x => x[4] === plv), 'dial'),
@@ -505,15 +552,18 @@ const A = {
   export: async () => { const t = JSON.stringify({...S, key: ''}); try { await navigator.clipboard.writeText(t); toast('Progreso copiado. Pégalo en Notas para guardarlo.'); } catch { dialog(`<h1>Tu progreso</h1><textarea class="in" readonly style="min-height:260px">${esc(t)}</textarea>`); } },
   import: () => dialog('<h1>Recuperar progreso</h1><p class="soft">Pega el texto que copiaste. Sustituye al progreso actual.</p><textarea class="in" id="imp"></textarea><button class="btn" data-a="imp">Recuperar</button>'),
   imp: () => { try { const d = JSON.parse($('#imp').value); if (d.v !== 1 || typeof d.xp !== 'object' || !UNITS[d.level]) throw 0; S = {...fresh(), ...d, key: S.key}; plv = S.level; save(); closeStage(); toast('Progreso recuperado'); } catch { toast('Ese texto no es un progreso de Andén.'); } },
-  reset: () => dialog('<h1>¿Borrar todo el progreso?</h1><p>Se pierden puntos, estaciones y repasos. No se puede deshacer.</p><button class="btn" style="background:var(--no);color:#fff" data-a="wipe">Borrar todo</button><button class="btn ghost" data-a="close">Conservar mi progreso</button>'),
+  reset: () => dialog('<h1>¿Borrar todo el progreso?</h1><p>Se pierden XP, fichas, estaciones y repasos. No se puede deshacer.</p><button class="btn" style="background:var(--no);color:#fff" data-a="wipe">Borrar todo</button><button class="btn ghost" data-a="close">Conservar mi progreso</button>'),
   wipe: () => { S = fresh(); plv = 'A1'; tab = 'ruta'; save(); closeStage(); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.node) { const [id, n] = d.node.split('|'); return nodeSheet(id, +n); }
+  if (d.stop || d.level) closeSheet();
   if (d.a) return A[d.a](b);
-  if (d.tab) { tab = d.tab; if (!stage.hidden) closeStage(); else render(); return scrollTo(0, 0); }
-  if (d.level) { S.level = plv = d.level; save(); return render(); }
-  if (d.plv) { plv = d.plv; return render(); }
+  if (d.claim) return claim(d.claim); if (d.buy) return buy(d.buy); if (d.r) return rushTap(b);
+  if (d.tab) { tab = d.tab; scrollTo(0, 0); if (!stage.hidden) closeStage(); else render(); return; }
+  if (d.level) { S.level = plv = d.level; save(); scrollTo(0, 0); return render(); }
+  if (d.plv) { const x = $('.chips').scrollLeft; plv = d.plv; render(); $('.chips').scrollLeft = x; return; }
   if (d.unit) return unitPage(ALL.find(u => u.id === d.unit));
   if (d.stop) { const [id, n] = d.stop.split('|'); return startStop(ALL.find(u => u.id === id), +n); }
   if (d.say) return say(d.say);
@@ -552,6 +602,3 @@ document.addEventListener('change', e => {
   S[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'rate' || k === 'goal' ? +e.target.value : e.target.value;
   if (k === 'accent') { S.voice = ''; render(); } save(); if (['accent', 'voice', 'rate'].includes(k)) say('This is how I sound. Shall we begin?');
 });
-render();
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
