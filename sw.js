@@ -1,5 +1,5 @@
 // Sube VERSION con cada cambio para que el iPhone descargue la versión nueva.
-const VERSION = 'anden-5', AUDIO = 'audio-1';
+const VERSION = 'anden-6', AUDIO = 'audio-1';
 const FILES = ['./','index.html','app.css','app.js','game.js','boot.js','voice.js','audio/clips.js','content-a.js','content-b.js','content-c.js','media.js','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, {cache:'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('anden-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -147,3 +147,6 @@ textarea.in{min-height:120px;resize:none;font-weight:500;line-height:1.5;font-si
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;padding:4px 20px 0;margin-bottom:26px}.tile{border:2px solid var(--rule);box-shadow:0 4px 0 var(--rule);padding:14px;display:grid;justify-items:start;align-content:start;line-height:1.25}.tile .sq{background:var(--t);color:#fff;margin-bottom:10px}.tile .sq.off{background:var(--tile);color:var(--soft)}
 .tile[style*="#ffb000"] .sq:not(.off),.tile[style*="#ff6fa8"] .sq{color:#16171b}.tile b{font:800 17px/1.2 var(--head)}.tile small{font-size:14px;color:var(--soft);margin-top:2px}.saying{border-radius:var(--r)}
 .prem{display:grid;gap:16px}.card{border:2px solid var(--rule);border-radius:var(--r);padding:16px}
+
+.setb{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;min-height:56px;border-top:1px solid var(--rule);font-weight:600}.setb span:last-child{display:flex;align-items:center;gap:6px;background:var(--tile);border-radius:6px;min-height:44px;padding:0 10px;font-size:16px;max-width:65%}
+.tickv{visibility:hidden}[aria-pressed=true]>.tickv{visibility:visible}

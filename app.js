@@ -328,6 +328,19 @@ function nodeSheet(id, n) {
   const u = ALL.find(x => x.id === id), sc = (S.done[id] || {})[n];
   sheet(`<h2>${STOPS[n][0]}</h2><p>${esc(u.t)}. ${NODE_TXT[n]}.</p>${sc ? `<p class="soft">Tu mejor resultado: ${sc} %</p>` : ''}<button class="btn line" data-stop="${id}|${n}">${sc ? 'Repetir' : 'Empezar'}</button>`);
 }
+// cada fila elige la voz y la hace sonar en el mismo toque
+const SAMPLE = 'This is how I sound. Shall we begin?';
+let vTok = 0;
+function voiceSheet() {
+  const vs = [['', 'Natural', 'Recomendada'], ...Voice.list(S.accent).map(v => [v.name, v.name, 'Voz del iPhone'])];
+  sheet(`<h2>Elige una voz</h2><p class="soft">Toca una para oírla. Queda elegida la última que toques.</p><ul class="list lv">${vs.map(([k, t, d]) => `<li><button data-voice="${esc(k)}" aria-pressed="${k === S.voice}"><span class="sq">${ic('play')}</span><span class="grow"><b>${esc(t)}</b><small>${d}</small></span><span class="tickv">${ic('check')}</span></button></li>`).join('')}</ul><button class="btn" data-a="unsheet">Listo</button>`);
+}
+async function pickVoice(b) {
+  const my = ++vTok, all = $$('#sheet [data-voice]'), reset = () => all.forEach(x => { $('.sq', x).innerHTML = ic('play'); });
+  S.voice = b.dataset.voice; save(); all.forEach(x => x.setAttribute('aria-pressed', x === b)); reset(); $('.sq', b).innerHTML = ic('ear');
+  const row = $('.setb span:last-child', app); if (row) row.innerHTML = esc(S.voice || 'Natural') + ic('down');
+  await say(SAMPLE); if (my === vTok) reset();
+}
 function levelSheet() {
   sheet(`<h2>Elige tu nivel</h2><ul class="list lv">${LEVELS.map(x => { const d = UNITS[x].filter(unitDone).length; return `<li><button data-level="${x}" aria-pressed="${x === S.level}" style="--line:${INFO[x][1]};--on:${INFO[x][2]}"><span class="sq">${x}</span><span class="grow"><b>${INFO[x][0]}</b><small>${d} de ${UNITS[x].length} estaciones</small></span>${x === S.level ? ic('check') : ''}</button></li>`; }).join('')}</ul>`);
 }
@@ -371,12 +384,12 @@ function repasar() {
 }
 function perfil() {
   const days = [...Array(7).keys()].map(i => ago(6 - i)), mx = Math.max(S.goal, ...days.map(d => S.xp[dkey(d)] || 0)), tot = Object.values(S.xp).reduce((a, b) => a + b, 0);
-  const sk = ['Vocabulario', 'Gramática', 'Escuchar', 'Dictado', 'Hablar', 'Leer', 'Escribir'], vs = Voice.list(S.accent);
+  const sk = ['Vocabulario', 'Gramática', 'Escuchar', 'Dictado', 'Hablar', 'Leer', 'Escribir'];
   return head('Perfil', `Nivel ${lvlOf(tot)}, ${rankOf(lvlOf(tot))}. ${tot} XP, ${ALL.filter(unitDone).length} de ${ALL.length} estaciones`) + `<h2 class="sec" style="margin-bottom:12px">Esta semana</h2><div class="week">${days.map(d => { const x = S.xp[dkey(d)] || 0; return `<div>${x || ''}<i style="height:${x / mx * 70}%"></i>${'DLMXJVS'[d.getDay()]}</div>`; }).join('')}</div>
   <h2 class="sec" style="margin-bottom:12px">Aciertos por destreza</h2>${sk.map(k => { const v = S.skills[k], p = v ? Math.round(v[0] / v[1] * 100) : 0; return `<div class="skill"><div><span>${k}</span><span class="soft">${v ? p + ' %' : 'sin datos'}</span></div><p><i style="width:${p}%"></i></p></div>`; }).join('')}
   <h2 class="sec" style="margin:22px 0 8px">Ajustes</h2><div class="set">
   <label>Acento<select data-set="accent"><option value="en-US" ${S.accent === 'en-US' ? 'selected' : ''}>Estadounidense</option><option value="en-GB" ${S.accent === 'en-GB' ? 'selected' : ''}>Británico</option></select></label>
-  <label>Voz<select data-set="voice"><option value="">Natural (recomendada)</option>${vs.map(v => `<option ${v.name === S.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+  <button class="setb" data-a="voices"><span>Voz</span><span>${esc(S.voice || 'Natural')}${ic('down')}</span></button>
   <label>Velocidad<select data-set="rate">${[[.75, 'Pausada'], [.95, 'Normal'], [1.1, 'Nativa']].map(([v, t]) => `<option value="${v}" ${v == S.rate ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label>Objetivo diario<select data-set="goal">${[20, 40, 80, 120].map(v => `<option value="${v}" ${v == S.goal ? 'selected' : ''}>${v} XP</option>`).join('')}</select></label>
   <label>Sonidos<input type="checkbox" data-set="sound" ${S.sound ? 'checked' : ''}></label></div>
@@ -525,7 +538,7 @@ function dialog(html) { openStage(`<div class="ses">${barHtml('')}<div class="bo
 /* ---------- acciones ---------- */
 const pool = l => UNITS[l], ps = l => pool(l).flatMap(u => u.s.map(s => [s, u]));
 const A = {
-  levels: () => levelSheet(), unsheet: () => closeSheet(), rush: () => rush(),
+  levels: () => levelSheet(), voices: () => voiceSheet(), unsheet: () => { closeSheet(); Voice.stop(); }, rush: () => rush(),
   close: closeStage, next, check, skip: () => { R.tries = 0; next(); }, hear: () => { const it = R.q[R.i]; say(it.ear || it.say || it.a); }, slow: () => { const it = R.q[R.i]; say(it.ear || it.a, {rate: .55}); },
   talk, rec: recordUi, mine: () => { Voice.stop(); new Audio(R.q[R.i].url).play().catch(() => toast('No se puede reproducir la grabación.')); }, self0: () => { talkUi(); }, self1: () => result(true, {title: 'Anotado', noAns: true}),
   why: b => explain(b), nx: () => { const f = R.nx[1]; R = null; f(); },
@@ -557,6 +570,7 @@ const A = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.voice !== undefined) return pickVoice(b);
   if (d.node) { const [id, n] = d.node.split('|'); return nodeSheet(id, +n); }
   if (d.stop || d.level) closeSheet();
   if (d.a) return A[d.a](b);
@@ -600,5 +614,5 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', e => {
   const k = e.target.dataset.set; if (!k) return;
   S[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'rate' || k === 'goal' ? +e.target.value : e.target.value;
-  if (k === 'accent') { S.voice = ''; render(); } save(); if (['accent', 'voice', 'rate'].includes(k)) say('This is how I sound. Shall we begin?');
+  if (k === 'accent') { S.voice = ''; render(); } save(); if (['accent', 'voice', 'rate'].includes(k)) say(SAMPLE);
 });
